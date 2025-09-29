@@ -1,0 +1,192 @@
+<!-- Add 'transform: scaleX(1);' to #camera-stream to turn off mirror.
+Add barcode scanning using QuaggaJS and auto-fill ISBN when barcode detected. -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Add New Book</title>
+    <style>
+      #camera-stream {
+        width: 100%;
+        max-width: 600px;
+        border: 1px solid #ccc;
+        display: block;
+        margin-bottom: 10px;
+        transform: scaleX(1); /* Turn off mirror */
+      }
+      /* ...existing styles... */
+      #start-camera, #stop-camera { padding: 10px 20px; font-size: 16px; cursor: pointer; }
+      #save:hover { background-color: rgb(0, 166, 255); }
+      #save { display: block; margin: 10px auto; padding: 10px; width: 80%; background-color: #f08080; color: white; border: none; padding: 10px 20px; border-radius: 5px; font-size: 16px; cursor: pointer; transition: transform 0.8s ease, background-color 0.3s ease; }
+      .floating-label-group { position: relative; margin: 18px auto 0 auto; width: 80%; }
+      .cute-input, .cute-select { display: block; padding: 12px 18px; width: 100%; font-size: 17px; border: 2px solid #f08080; border-radius: 8px; background: #fff8f6; color: #333; box-shadow: 0 2px 8px rgba(240,128,128,0.08); transition: border-color 0.3s, box-shadow 0.3s; }
+      .cute-input:focus, .cute-select:focus { border-color: rgb(0, 166, 255); box-shadow: 0 2px 12px rgba(0,166,255,0.15); outline: none; }
+      .floating-label { position: absolute; left: 18px; top: 14px; color: #f08080; opacity: 0.7; font-style: italic; font-size: 17px; pointer-events: none; transition: 0.2s ease all; background: #fff8f6; padding: 0 4px; }
+      .cute-input:focus + .floating-label, .cute-input:not(:placeholder-shown) + .floating-label { top: -12px; left: 12px; font-size: 13px; color: rgb(0, 166, 255); opacity: 1; font-style: normal; }
+      .cute-select { appearance: none; background-image: url("data:image/svg+xml,%3Csvg width='16' height='16' fill='lightcoral' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M4 6l4 4 4-4' stroke='lightcoral' stroke-width='2' fill='none'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; background-size: 18px 18px; }
+      .floating-label-select { position: absolute; left: 18px; top: 14px; color: #f08080; opacity: 0.7; font-style: italic; font-size: 17px; pointer-events: none; transition: 0.2s ease all; background: #fff8f6; padding: 0 4px; }
+      .cute-select:focus + .floating-label-select, .cute-select:not([value=""]) + .floating-label-select { top: -12px; left: 12px; font-size: 13px; color: rgb(0, 166, 255); opacity: 1; font-style: normal; }
+    </style>
+    <!-- SweetAlert2 CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <!-- QuaggaJS CDN for barcode scanning -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/quagga/0.12.1/quagga.min.js"></script>
+  </head>
+  <body>
+    <h1 style="text-align: center; color: rgb(0, 0, 0)">Add New Book</h1>
+    <video id="camera-stream" autoplay></video>
+    <button id="start-camera">Start Camera</button>
+    <button id="stop-camera">Stop Camera</button>
+    <canvas id="snapshot-canvas" style="display: none"></canvas>
+    <form id="add-book-form">
+      <div class="floating-label-group">
+        <input
+          type="text"
+          id="isbn"
+          class="cute-input"
+          placeholder=" "
+          pattern="\d{13}"
+          maxlength="13"
+          required
+        />
+        <label class="floating-label" for="isbn">ISBN Manually</label>
+      </div>
+      <div class="floating-label-group">
+        <input
+          type="text"
+          id="title"
+          class="cute-input"
+          placeholder=" "
+          required
+        />
+        <label class="floating-label" for="title">Title</label>
+      </div>
+      <div class="floating-label-group">
+        <input
+          type="text"
+          id="author"
+          class="cute-input"
+          placeholder=" "
+          required
+        />
+        <label class="floating-label" for="author">Author</label>
+      </div>
+      <div class="floating-label-group">
+        <select
+          id="rackselecter"
+          class="cute-select"
+          required
+        >
+          <option value="" disabled selected hidden></option>
+          <option value="a1">a1</option>
+          <option value="a2">a2</option>
+          <option value="a3">a3</option>
+          <option value="b1">b1</option>
+          <option value="b2">b2</option>
+          <option value="b3">b3</option>
+          <option value="b4">b4</option>
+        </select>
+        <label class="floating-label-select" for="rackselecter">Select Rack</label>
+      </div>
+      <input
+        type="submit"
+        id="save"
+        value="Save"
+      />
+    </form>
+    <script>
+      
+      document.getElementById('isbn').addEventListener('input', function() {
+        this.value = this.value.replace(/\D/g, '').slice(0, 13);
+      });
+
+      const videoElement = document.getElementById('camera-stream');
+      const startCameraButton = document.getElementById('start-camera');
+      const stopCameraButton = document.getElementById('stop-camera');
+      let cameraStream = null;
+
+      startCameraButton.addEventListener('click', async () => {
+        try {
+          cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+          videoElement.srcObject = cameraStream;
+          startBarcodeScanner();
+        } catch (error) {
+          console.error('Error accessing camera:', error);
+          alert('Could not access the camera. Please ensure permissions are granted.');
+        }
+      });
+
+      stopCameraButton.addEventListener('click', () => {
+        if (cameraStream && cameraStream.getTracks) {
+          cameraStream.getTracks().forEach(track => track.stop());
+          videoElement.srcObject = null;
+        }
+        Quagga.stop();
+      });
+
+      // Barcode scanning with QuaggaJS
+function startBarcodeScanner() {
+  Quagga.init({
+    inputStream: {
+      name: "Live",
+      type: "LiveStream",
+      target: videoElement,
+      constraints: {
+        facingMode: "environment"
+      }
+    },
+    decoder: {
+      readers: ["ean_reader", "ean_13_reader"]
+    }
+  }, function(err) {
+    if (err) {
+      console.error(err);
+      return;
+    }
+    Quagga.start();
+  });
+
+  Quagga.onDetected(function(result) {
+    const code = result.codeResult.code;
+    const isbnInput = document.getElementById('isbn');
+    // Only set if 13 digits and not already set
+    if (isbnInput && code && code.length === 13 && isbnInput.value !== code) {
+      isbnInput.value = code;
+      isbnInput.dispatchEvent(new Event('input'));
+      Swal.fire('Barcode Detected!', `ISBN: ${code}`, 'success');
+    }
+  });
+}
+
+      document.getElementById('add-book-form').addEventListener('submit', function(e) {
+        const isbn = document.getElementById('isbn').value;
+        const title = document.getElementById('title').value.trim();
+        const author = document.getElementById('author').value.trim();
+        const rack = document.getElementById('rackselecter').value;
+
+        if (
+          isbn.length !== 13 ||
+          !/^\d{13}$/.test(isbn) ||
+          !title ||
+          !author ||
+          !rack
+        ) {
+          e.preventDefault();
+          alert('Please complete all steps and fill in all fields correctly before saving. ISBN must be exactly 13 digits.');
+          return false;
+        }
+
+        e.preventDefault(); // Prevent default form submission
+        Swal.fire('Book Has Been Sucsesfully saved', '', 'success').then(() => {
+          window.location.href = 'index.html';
+        });
+      });
+
+      document.getElementById('rackselecter').addEventListener('change', function() {
+        this.classList.toggle('selected', this.value !== "");
+      });
+    </script>
+  </body>
+</html>
