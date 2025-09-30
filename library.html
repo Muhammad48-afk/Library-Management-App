@@ -4,8 +4,116 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Library</title>
+    <style>
+      h1 {
+        text-align: center;
+      }
+      .floating-label-group {
+        position: relative;
+        margin: 30px auto 0 auto;
+        width: 60%;
+      }
+      .cute-input {
+        display: block;
+        padding: 12px 18px;
+        width: 100%;
+        font-size: 17px;
+        border: 2px solid #f08080;
+        border-radius: 8px;
+        background: #fff8f6;
+        color: #333;
+        box-shadow: 0 2px 8px rgba(240,128,128,0.08);
+        transition: border-color 0.3s, box-shadow 0.3s;
+        text-align: left;
+      }
+      .cute-input:focus {
+        border-color: rgb(0, 166, 255);
+        box-shadow: 0 2px 12px rgba(0,166,255,0.15);
+        outline: none;
+      }
+      .floating-label {
+        position: absolute;
+        left: 18px;
+        top: 14px;
+        color: #f08080;
+        opacity: 0.7;
+        font-style: italic;
+        font-size: 17px;
+        pointer-events: none;
+        transition: 0.2s ease all;
+        background: #fff8f6;
+        padding: 0 4px;
+      }
+      .cute-input:focus + .floating-label,
+      .cute-input:not(:placeholder-shown) + .floating-label {
+        top: -12px;
+        left: 12px;
+        font-size: 13px;
+        color: rgb(0, 166, 255);
+        opacity: 1;
+        font-style: normal;
+      }
+    </style>
 </head>
 <body>
-    
+    <h1>Library</h1>
+    <div class="floating-label-group">
+      <input type="search" name="Search" id="searchBtn" class="cute-input" placeholder=" " autocomplete="off">
+      <label class="floating-label" for="searchBtn">Search by title or author</label>
+    </div>
+ <script>
+window.addEventListener('DOMContentLoaded', function() {
+  let books = JSON.parse(localStorage.getItem('libraryBooks') || '[]');
+  const container = document.createElement('div');
+  container.style.width = '60%';
+  container.style.margin = '30px auto';
+
+  function renderBooks(filteredBooks) {
+    container.innerHTML = '';
+    (filteredBooks || books).forEach((book, idx) => {
+      const card = document.createElement('div');
+      card.style.background = '#fff8f6';
+      card.style.border = '2px solid #f08080';
+      card.style.borderRadius = '8px';
+      card.style.padding = '16px';
+      card.style.marginBottom = '12px';
+      card.innerHTML = `<strong>${book.title}</strong><br>
+        Author: ${book.author}<br>
+        ISBN: ${book.isbn}<br>
+        Rack: ${book.rack}
+        <br>
+        <button class="delete-btn" style="margin-top:10px;background-color:lightcoral;color:white;border:none;padding:8px 16px;border-radius:5px;cursor:pointer;">Delete</button>`;
+      // Delete button functionality
+      card.querySelector('.delete-btn').onclick = function() {
+        // Remove from the main books array
+        const realIdx = books.indexOf(book);
+        if (realIdx > -1) {
+          books.splice(realIdx, 1);
+          localStorage.setItem('libraryBooks', JSON.stringify(books));
+          renderBooks();
+        }
+      };
+      container.appendChild(card);
+    });
+  }
+
+  // Search functionality
+  document.getElementById('searchBtn').addEventListener('input', function() {
+    const query = this.value.trim().toLowerCase();
+    if (!query) {
+      renderBooks();
+      return;
+    }
+    const filtered = books.filter(book =>
+      book.title.toLowerCase().includes(query) ||
+      book.author.toLowerCase().includes(query)
+    );
+    renderBooks(filtered);
+  });
+
+  renderBooks();
+  document.body.appendChild(container);
+});
+</script>
 </body>
 </html>
